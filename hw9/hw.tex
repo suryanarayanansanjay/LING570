@@ -1,0 +1,427 @@
+\documentclass[11pt]{article}
+
+\setlength\topmargin{-0.6cm}   
+\setlength\textheight{23.4cm}
+\setlength\textwidth{17.0cm}
+\setlength\oddsidemargin{0cm} 
+
+\usepackage{hyperref}
+\urlstyle{same}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+
+\begin{document}
+\newcommand{\ans}[1]{\par\smallskip\textbf{Answer:} #1\par\medskip}
+
+\begin{center}
+\LARGE
+LING570 Hw9\\
+\large Sanjay Suryanarayanan (sanjay73@uw.edu)\\
+\vspace{0.3in}
+\end{center}
+
+A few notes about this assignment:
+\begin{itemize}
+
+ \item For Q1-Q3, you can review the class slides, but please  focus on the following for details:
+   \begin{description}
+   \item [Paper \#1:] (Mikolov et al., 2013-ICLR) at
+    \url{https://arxiv.org/pdf/1301.3781.pdf}
+
+   \item [Paper \#2:] (Mikolov et al, 2013-NIPS) at
+   \url{https://arxiv.org/pdf/1310.4546.pdf}
+
+   \item [Blog Part 1:] at
+     \url{http://mccormickml.com/2016/04/19/word2vec-tutorial-the-skip-gram-model/}
+
+   \item [Blog Part 2:] at
+     \url{http://mccormickml.com/2017/01/11/word2vec-tutorial-part-2-negative-sampling}
+   \end{description}
+
+   \item Some details in the two papers may be difficult to follow, but
+   the blogs should help.
+
+
+ \item Some questions in this assignment have been discussed in class.
+   
+ \item For Q4-Q6, review Chapters 5-6 of J\&M-ed3 at
+   \url{https://web.stanford.edu/~jurafsky/slp3/}.
+
+ \item Your answers to all the questions should be concise. No need to write
+   long paragraphs etc. 
+
+\end{itemize}
+
+
+
+%%%%%%%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q1 (10 free points):} Read the two papers and the blogs mentioned at the beginning of the assignment. You will need to understand those in order to answer questions in Q2 and Q3. No need to turn in anything for Q1. \\ \\ \\
+
+
+%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q2 (28 points):} Answer the following questions
+about the Skip-Gram model. For Q2, assume
+that the vocabulary has {\bf 400K} words, and the word embeddings have
+{\bf 500} dimensions.
+\begin{description}
+\item [2a (4 points):] What is the ``fake task'' used to learn word
+  embeddings? That is, for this fake task, what are the input and the output
+  at  \textbf{test} time?
+  \ans{The fake task is: given one word in a sentence, predict the words that appear near it
+  (within the window). At test time, the input is a single word (as a one-hot vector), and the
+  output is a probability distribution over the whole vocabulary: for every word in the
+  vocabulary, the probability that it appears near the input word.}
+  
+\item [2b (4 points):] How many layers (including the input layer)  are there in the neural network for solving the fake task?
+  \ans{3 layers: the input layer, one hidden layer, and the output layer.}
+
+  How many neurons are there in each layer?
+  \ans{Input layer: 400K (one per vocabulary word). Hidden layer: 500 (one per embedding
+  dimension). Output layer: 400K (one per vocabulary word).}
+
+  What activation functions are used in the hidden layer and in the output
+  layer?
+  \ans{The hidden layer has no activation function (it is linear, i.e.\ the identity). The
+  output layer uses softmax.}
+
+\item [2c (4 points):]  Not counting the vector for the input word and the output vector for
+  the output layer, how many matrices are there in the network? What are
+  the dimensions of the matrices?
+  \ans{2 matrices: the input-to-hidden weight matrix, which is $400\text{K} \times 500$, and the
+  hidden-to-output weight matrix, which is $500 \times 400\text{K}$.}
+
+  How many model parameters are there? That is, how many weights need to
+  be estimated during the training?
+  \ans{$2 \times 400{,}000 \times 500 = 400{,}000{,}000$, i.e.\ 400 million weights
+  (200 million in each matrix; word2vec has no bias terms).}
+
+  
+\item [2d (4 points):] Why do we need to create the fake task? Which matrix
+  from the fake task is useful for word embedding? How do you find the
+  word embedding of a particular word in this matrix?
+  \ans{We don't actually care about the fake task itself. It is just a way to train a network
+  on raw text with no hand-labeled data, so that the weights it learns are useful. The useful
+  matrix is the input-to-hidden weight matrix ($400\text{K} \times 500$). Each row is the
+  embedding of one word: the embedding of the word with index $i$ is row $i$. (Multiplying the
+  word's one-hot vector by this matrix selects exactly that row, so the matrix works as a lookup
+  table.)}
+
+\item [2e (4 points):] In order to build a system to solve the fake task,
+  we need to get word pairs (w1, w2) from the training data. 
+  Given an input word w1, a window size $n$ (i.e., $n$ words in the left and
+  $n$ words in the right), and the training data,
+  how do you get positive examples (w1, w2) and
+  negative examples (w1, w2')? Here you should assume you use negative sampling,
+  with k negative examples (w1, w2') for each positive example (w1, w2).
+  \ans{\textbf{Positive examples:} slide over the training text. For each occurrence of $w_1$,
+  every word $w_2$ within $n$ words to its left or right gives a positive pair $(w_1, w_2)$, so each
+  occurrence gives up to $2n$ positive pairs (fewer at the edges of the text).
+
+  \textbf{Negative examples:} for each positive pair $(w_1, w_2)$, randomly sample $k$ words $w_2'$
+  from the vocabulary and pair each one with $w_1$. The words are sampled from the unigram
+  distribution raised to the $3/4$ power, $P_n(w) \propto \text{count}(w)^{3/4}$, which makes
+  rare words a bit more likely to be chosen than their raw frequency would.}
+
+  
+\item [2f (4 points):] What is one-hot representation? In which layer is it used? Why is it called one-hot?
+  \ans{A one-hot representation of a word is a vector with one dimension for each word in the
+  vocabulary (here 400K), where every element is 0 except the one at the word's index, which is
+  1. It is used in the input layer to represent the input word (and the gold context word used
+  in training is also one-hot). It is called one-hot because exactly one element is ``on'' (1)
+  and all the others are off (0).}
+  
+\item [2g (4 points):] Softmax is used in the output layer. Why do we need
+  to use softmax?
+  \ans{The output layer should give a probability for every vocabulary word being the nearby
+  word. The raw output scores (dot products) can be any real numbers, and softmax turns them
+  into values between 0 and 1 that sum to 1, so they form a probability distribution. This also
+  lets us train the network with the cross-entropy loss.}
+
+\end{description}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q3 (8 points):} Read the two papers and the blogs mentioned at the beginning of the assignment, and answer the following questions:
+
+\begin{description}
+\item [3a (4 points):] What is negative sampling? What benefit does it
+  provide?
+  \ans{With a full softmax, each training example would update all the weights of the output
+  layer (200 million in Q2). With negative sampling, each training example only updates the
+  output weights of the real context word (the positive example) and of $k$ randomly sampled
+  ``negative'' words, which should get an output of 0. The model becomes a set of binary
+  classifiers that separate the real context word from the noise words, using the objective
+  \[ \log \sigma(v'_{w_O} \cdot v_{w_I}) + \sum_{i=1}^{k} \mathbb{E}_{w_i \sim P_n(w)} \log \sigma(-v'_{w_i} \cdot v_{w_I}) \]
+  \textbf{Benefit:} training is much faster and needs far less computation. With $k = 5$ we update
+  only $6 \times 500 = 3{,}000$ output weights instead of 200 million. The papers also found that
+  it gives good vectors, especially for frequent words.}
+
+
+\item [3b (4 points):] Why subsample words? How is that done? 
+  Paper \#2 and Blog \#2 use different formulas. You can choose
+  either one. Just specify which one you use.
+  \ans{\textbf{Why:} very frequent words like ``the'' and ``a'' appear in a huge number of
+  training pairs, but they carry little information (e.g.\ seeing ``France'' near ``the'' says
+  much less than seeing it near ``Paris''). Their vectors also don't change much after many
+  examples. Removing some of their occurrences makes training faster and improves the vectors of
+  rarer words.
+
+  \textbf{How} (I use the formula from Paper \#2): each occurrence of word $w_i$ in the training
+  text is discarded with probability
+  \[ P(w_i) = 1 - \sqrt{\frac{t}{f(w_i)}} \]
+  where $f(w_i)$ is the frequency of the word and $t$ is a threshold (around $10^{-5}$). Words
+  more frequent than $t$ are removed more aggressively, and rare words are almost never removed.}
+  
+  
+\end{description}  
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q4 (10 free points):} Read Chapters 5-6 of J\&M-ed3 at
+  \url{https://web.stanford.edu/~jurafsky/slp3/}.
+
+Section 6.6 is only lightly covered in class. So, you should review this part more carefully on your own. Those sections are well written, and should help to fill in the details.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q5 (15 points, 3 points per question):} Please answer the following questions based on Chapter 5 of J\&M-ed3:
+
+\begin{description}
+\item [5a (9 points):] Self-supervision:
+  \begin{itemize}
+  \item What is self-supervision?
+  \ans{Self-supervision means getting the training labels from the data itself instead of from
+  human annotators. For example, in running text, the word that actually appears next to a word
+  can be used as the ``correct answer'', so no hand-labeled data is needed.}
+  \item How is it related to supervised learning and unsupervised learning?
+  \ans{It is in between. Like supervised learning, it trains a classifier on labeled examples
+  with a loss function. Like unsupervised learning, it only needs raw, unlabeled text, because the
+  labels are created automatically from the text.}
+
+  \item How is self-supervision used in word2vec?
+  \ans{Skip-gram with negative sampling trains a binary classifier that answers ``is word $c$
+  likely to show up near the target word $w$?''. The words that really appear within the window
+  around $w$ in the text are the positive examples (the gold answer is ``yes''), and randomly
+  sampled words are the negative examples. These labels come for free from the text. After
+  training, we throw away the classifier task and keep its learned weights as the embeddings.}
+  \end{itemize}
+  
+\item [5b (6 points):] When words are represented as vectors, one can use sparse vectors (e.g., tf-idf or PPMI model) or dense vectors (e.g., word2vec).
+  \begin{itemize}
+  \item What are the differences between sparse and dense vectors?
+  \ans{Sparse vectors (tf-idf, PPMI) are long, with one dimension per vocabulary word or
+  document (often 10K--50K+ dimensions), and most entries are 0. Each dimension has a clear
+  meaning (a specific context word or document), and the values are counts or functions of
+  counts. Dense vectors (word2vec) are short (usually 50--1000 dimensions), most entries are
+  non-zero real numbers that can be negative, and the dimensions don't have a clear
+  interpretation. They are learned rather than counted.}
+    
+  \item What are the advantage of dense vectors over sparse vectors?
+  \ans{
+  \begin{itemize}
+    \item A classifier that uses them needs far fewer weights (e.g.\ 300 dimensions instead of
+      50,000), which helps it generalize and avoid overfitting.
+    \item They capture similarity better. In sparse vectors, synonyms like \textit{car} and
+      \textit{automobile} use different, unrelated dimensions, so a context seen with one word
+      doesn't help the other. Dense vectors can give them similar values.
+    \item They are smaller to store and faster to compute with, and in practice they work better
+      in almost every NLP task.
+  \end{itemize}}
+
+  \end{itemize}
+
+  
+  
+\end{description}
+
+
+
+%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q6 (28 + 4 bonus points, 2 points per question):} Please answer the following questions based on Chapter 6 of J\&M-ed3:
+
+\begin{description}
+\item [6a (4 points):] Activation functions:
+  \begin{itemize}
+  \item What is the vanishing gradient problem?
+  \ans{With sigmoid or tanh, very large or very small inputs $z$ \emph{saturate} the output
+  (close to 1, or close to 0 or $-1$), where the derivative is almost 0. In backpropagation the
+  gradients of many layers are multiplied together, so these near-zero derivatives make the error
+  signal smaller and smaller as it goes back through the network, until it is too small to
+  train the earlier layers. This is the vanishing gradient problem.}
+
+  \item What are nice properties of tanh function? 
+        What are the nice properties of ReLU function?
+  \ans{\textbf{tanh:} it is smoothly differentiable, and it maps outlier values toward the mean.
+  Its output is in $(-1, 1)$ and centered at 0, and it almost always works better than the
+  sigmoid.
+
+  \textbf{ReLU} ($\max(z, 0)$): it is very close to linear. For positive $z$ its derivative is 1,
+  so it does not saturate for large values and avoids the vanishing gradient problem. It is also
+  very simple and fast to compute.}
+  \end{itemize}
+
+
+\item [6b (4 points):] Logistic function vs. NN:
+  \begin{itemize}
+  \item The logistic regression model can be seen as a special case of NN. Why? That is, if we treat a logistic regression model as an NN, how many layers are there? How many nodes are there in each layer?
+  \ans{Logistic regression computes a weighted sum of the inputs plus a bias and applies a
+  sigmoid (or softmax), which is exactly what one layer of neural units does. So it is a neural
+  network with no hidden layer: an input layer with one node per feature ($n$ nodes for $n$
+  features) connected directly to an output layer. The output layer has 1 node with a sigmoid
+  for binary classification, or $K$ nodes with a softmax for $K$ classes. J\&M calls this a
+  1-layer network, since the input layer is not counted.}
+
+  \item What are the advantages of multi-layer neural network over a logistic model?
+  \ans{
+  \begin{itemize}
+    \item It can learn non-linear decision boundaries. A single unit cannot even compute XOR,
+      but a network with a hidden layer can, and a network with one hidden layer can in theory
+      approximate any function.
+    \item The hidden layers learn their own feature representations from the input (e.g.\ from
+      raw tokens or embeddings), instead of relying on hand-built feature templates.
+  \end{itemize}}
+
+  \end{itemize}
+
+
+\item [6c (4 points):] Pooling:
+  \begin{itemize}
+   \item What does pooling mean in this context? What is it used for?
+   \ans{Pooling turns a set of $N$ input embeddings $e(w_1), \dots, e(w_N)$ (each of size $d$) into a
+   single embedding of size $d$. It is used to give a classifier one fixed-size input for a text,
+   no matter how many tokens it has. It is small and efficient, and it is especially useful when
+   word order is not very important, like in sentiment classification.}
+   \item Specify two ways of doing the pooling.
+   \ans{\textbf{Mean-pooling:} take the element-wise average of the $N$ embeddings,
+   $\frac{1}{N}\sum_{i=1}^{N} e(w_i)$.
+   \textbf{Max-pooling:} for each dimension $k$, take the maximum of the $k$th elements over all
+   $N$ embeddings.}
+  \end{itemize}
+
+
+\item [6d (8 points):] Feedforward neural LM:
+  \begin{itemize}
+    
+  \item In a feedforward neural LM that predicts the next word based on the
+    previous n-1 words, how many nodes are there in the embedding (or projection) layer,
+    assuming
+    that the size of word embeddings is k?  The embedding (projection) layer stores the results of projecting
+    words to their embeddings.
+    \ans{$(n-1) \times k$ nodes: the $n-1$ context word embeddings, each of size $k$, are
+    concatenated.}
+
+    How many nodes are there in
+    the output layer?
+    \ans{$|V|$ nodes, one for each word in the vocabulary. Each gives the probability that the
+    next word is that word.}
+    
+  \item What are the advantages of feedforward neural LM over the traditional
+    n-gram models? Where do the advantages come from?
+    \ans{Neural LMs generalize better to contexts not seen in training, can handle much longer
+    histories, and are more accurate at predicting words. The advantages come from the
+    embeddings. Words are represented by dense vectors, so similar words have similar
+    representations: if the model has seen ``the cat gets fed'', it can still give ``fed'' a high
+    probability after ``the dog gets'', because \textit{cat} and \textit{dog} have similar
+    embeddings. An n-gram model only uses word identity, so it cannot share anything between
+    \textit{cat} and \textit{dog}, and it suffers from sparse counts.}
+
+    \item Under what condition would the traditional n-gram models be a better choice than neural
+LM?
+    \ans{When the task is small or resources are limited: n-gram models are much faster and
+    simpler, need far less computation and energy to train, and are easier to interpret. So for
+    smaller tasks, or when speed and simplicity matter more than the best accuracy, an n-gram
+    model can still be the right tool.}
+
+  \end{itemize}
+
+\item [6e (4 points):] Hyperparameters:
+  \begin{itemize}
+   \item What are hyperparameters? How are they different from model parameters? How do you choose the values of hyperparameters?
+   \ans{Hyperparameters are settings chosen by the designer of the algorithm before training.
+   Model parameters (the weights $W$, $U$ and the biases $b$) are learned from the training data by
+   gradient descent; hyperparameters are not. We choose hyperparameter values by tuning them on
+   a development set: we try different values and keep the ones that give the best dev-set
+   performance.}
+  
+   \item Give at least 5 examples of hyperparameters used in a feedforward
+     neural LM.
+   \ans{The learning rate $\eta$; the mini-batch size; the number of hidden layers; the number of
+   nodes in each hidden layer ($d_h$); the activation function; the embedding size $d$; the
+   context window size ($n-1$ previous words); the dropout probability $p$; the number of training
+   epochs.}
+   \end{itemize}
+
+\item [6f (4 points + 4 bonus points):] Training neural networks:
+  \begin{itemize}
+  \item What is cross-entropy? What is the formula for calculating
+    cross-entropy loss
+    when we use NN for classification?
+    \ans{Cross-entropy measures how different the predicted distribution $\hat{y}$ is from the
+    true distribution $y$. As a loss it is the negative log probability the model gives to the
+    correct answer. For $K$ classes, with $y$ a one-hot vector:
+    \[ L_{CE}(\hat{y}, y) = -\sum_{k=1}^{K} y_k \log \hat{y}_k = -\log \hat{y}_c \]
+    where $c$ is the correct class (so it is also called the negative log likelihood loss). For
+    binary classification with a sigmoid output,
+    $L_{CE} = -[\,y \log \hat{y} + (1 - y) \log(1 - \hat{y})\,]$.}
+
+  \item In a computation graph, what do the internal nodes in the graph
+        represent? What do the leaf nodes in the graph represent?
+    \ans{Internal nodes represent the operations (like $+$, $\times$, or an activation function)
+    and the intermediate values they produce. Leaf nodes represent the inputs to the computation:
+    the input values and variables, which in an NN are the input features and the parameters
+    (weights and biases).}
+
+  \item How do we use computation graphs for in NN training? For instance,
+    what do the internal nodes in a computation graph correspond to
+    in the NN training?
+    \ans{The whole network plus the loss is written as one computation graph. In the
+    \textbf{forward pass}, we compute the value of every node from the leaves to the final node,
+    which gives the loss. In the \textbf{backward pass}, we start from the loss and use the chain
+    rule to compute the derivative of the loss at each node, going back toward the leaves. Each
+    node multiplies the gradient coming from above by its own local derivative and passes it
+    down. The internal nodes correspond to the intermediate results of the network, like the
+    weighted sums $z = Wx + b$, the activations $a = \sigma(z)$, the output $\hat{y}$ and the loss.
+    The gradients that reach the weight and bias leaves are then used to update them with
+    gradient descent.}
+
+  \item In the NN in Fig 6.14 in Section 6.5, suppose the word embeddings
+    are available already (thus, no need to train or fine-tune
+    the word embeddings), what is
+    the total number of model parameters of the network in the terms of
+    $\mid V \mid$ (vocabulary size), $d$ (embedding size), $d_h$ (the number of nodes
+    in the hidden layer)?
+    \ans{In Fig.~6.14 there are $N = 3$ context words, so the embedding layer $e$ has size $3d$.
+    The network is $h = \sigma(We + b)$, $z = Uh$, $\hat{y} = \mathrm{softmax}(z)$. With the
+    embeddings fixed, the parameters are:
+    \begin{itemize}
+      \item $W$: $3d \times d_h$, so $3d\,d_h$ weights
+      \item $b$: $d_h$ biases
+      \item $U$: $d_h \times |V|$, so $d_h|V|$ weights (there is no bias at the output layer)
+    \end{itemize}
+    Total: $3d\,d_h + d_h + d_h|V| = d_h\,(3d + |V| + 1)$.}
+    
+  \end{itemize}  
+
+
+\end{description}
+
+
+
+%%%%%%%%%%%%%%%%%%
+\vspace{0.5 in}
+\hspace{-0.5in}
+{\bf Submission:} submit only one file named hw.pdf to Canvas. No need to submit anything for Q1 and Q4.
+
+    
+
+\end{document}
+

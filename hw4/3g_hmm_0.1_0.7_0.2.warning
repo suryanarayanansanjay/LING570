@@ -1,0 +1,39 @@
+state_num=1156
+sym_num=243
+init_line_num=1
+trans_line_num=39304
+warning: different numbers of emission_line_num: claimed=9520, real=9486
+warning: the emiss_prob_sum for state BOS_BOS is 0
+warning: the emiss_prob_sum for state ''_BOS is 0
+warning: the emiss_prob_sum for state ,_BOS is 0
+warning: the emiss_prob_sum for state ._BOS is 0
+warning: the emiss_prob_sum for state :_BOS is 0
+warning: the emiss_prob_sum for state CC_BOS is 0
+warning: the emiss_prob_sum for state CD_BOS is 0
+warning: the emiss_prob_sum for state DT_BOS is 0
+warning: the emiss_prob_sum for state EOS_BOS is 0
+warning: the emiss_prob_sum for state EX_BOS is 0
+warning: the emiss_prob_sum for state IN_BOS is 0
+warning: the emiss_prob_sum for state JJ_BOS is 0
+warning: the emiss_prob_sum for state JJR_BOS is 0
+warning: the emiss_prob_sum for state JJS_BOS is 0
+warning: the emiss_prob_sum for state MD_BOS is 0
+warning: the emiss_prob_sum for state NN_BOS is 0
+warning: the emiss_prob_sum for state NNP_BOS is 0
+warning: the emiss_prob_sum for state NNS_BOS is 0
+warning: the emiss_prob_sum for state POS_BOS is 0
+warning: the emiss_prob_sum for state PRP_BOS is 0
+warning: the emiss_prob_sum for state PRP$_BOS is 0
+warning: the emiss_prob_sum for state RB_BOS is 0
+warning: the emiss_prob_sum for state RBR_BOS is 0
+warning: the emiss_prob_sum for state RP_BOS is 0
+warning: the emiss_prob_sum for state TO_BOS is 0
+warning: the emiss_prob_sum for state VB_BOS is 0
+warning: the emiss_prob_sum for state VBD_BOS is 0
+warning: the emiss_prob_sum for state VBG_BOS is 0
+warning: the emiss_prob_sum for state VBN_BOS is 0
+warning: the emiss_prob_sum for state VBP_BOS is 0
+warning: the emiss_prob_sum for state VBZ_BOS is 0
+warning: the emiss_prob_sum for state WDT_BOS is 0
+warning: the emiss_prob_sum for state WP_BOS is 0
+warning: the emiss_prob_sum for state ``_BOS is 0

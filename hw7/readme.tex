@@ -1,0 +1,142 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{LING 570 Hw7}
+\author{Sanjay Suryanarayanan \\ \texttt{sanjay73@uw.edu}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Q1: Count-based model}
+
+\file{hw7\_dist\_similarity.sh} calls \file{hw7\_dist\_similarity.py}. It reads the Brown corpus
+with nltk, lowercases every word, removes every character that is not \texttt{a-z} or
+\texttt{0-9}, and drops tokens that become empty (so punctuation disappears, and a word like
+\texttt{too-expensive} becomes \texttt{tooexpensive}). The corpus is then treated as one long
+sequence of words.
+
+For each target word, the vector counts every word that appears within \texttt{window} positions
+before or after it. With \texttt{FREQ} the weight is this count. With \texttt{PMI} the weight is
+positive PMI:
+\[
+  \text{PPMI}(w, c) = \max\left(0,\ \log_2 \frac{P(w, c)}{P(w)\,P(c)}\right)
+\]
+where all the probabilities come from the co-occurrence counts. The similarity of two words is
+the cosine of their vectors, and the correlation is the Spearman correlation with the human
+scores in \file{mc\_similarity.txt}.
+
+I checked my program against the two example files. With window 5, my similarities, my
+correlations and all the top-10 weights are the same as in \file{example\_sim\_5\_FREQ\_output.txt}
+and \file{example\_sim\_5\_PMI\_output.txt}.
+
+\section*{Q2: CBOW model}
+
+\file{hw7\_cbow\_similarity.sh} calls \file{hw7\_cbow\_similarity.py}. It uses the same
+preprocessing, but keeps the Brown sentences, and trains a gensim \texttt{Word2Vec} CBOW model
+(\texttt{sg=0}, 100 dimensions, the given window, \texttt{min\_count=1} so that rare test words
+like \textit{lad} are kept). The similarity of a pair is the cosine of the two word vectors.
+
+\section*{Results}
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+Model & Window & Spearman correlation \\
+\midrule
+FREQ & 2  & 0.144 \\
+FREQ & 5  & 0.114 \\
+PMI  & 2  & \textbf{0.590} \\
+PMI  & 5  & 0.294 \\
+PMI  & 10 & 0.276 \\
+CBOW & 2  & 0.093 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The window 5 rows come from my program too; they are the same as the example files.
+
+Some example similarities:
+
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+Pair (human score) & FREQ 2 & PMI 2 & PMI 10 & CBOW 2 \\
+\midrule
+car, automobile (3.92) & 0.788 & 0.039 & 0.059 & 0.811 \\
+coast, shore (3.70)    & 0.855 & 0.030 & 0.060 & 0.942 \\
+midday, noon (3.42)    & 0.248 & 0.051 & 0.031 & 0.760 \\
+chord, smile (0.13)    & 0.543 & 0.006 & 0.014 & 0.788 \\
+noon, string (0.08)    & 0.284 & 0.007 & 0.031 & 0.816 \\
+rooster, voyage (0.08) & 0.154 & 0.002 & 0.015 & 0.444 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Discussion}
+
+\subsection*{Weighting}
+
+PMI is much better than raw frequency (0.590 vs.\ 0.144 with window 2). With \texttt{FREQ}, the
+top features of almost every word are function words like \textit{the}, \textit{a}, \textit{of}
+and \textit{and}, so all the vectors point in a similar direction and the cosine is high even for
+unrelated words. For example, \textit{chord, smile} (human score 0.13) gets 0.54, which is higher
+than \textit{midday, noon} (3.42) at 0.25. PMI gives low or zero weight to these common words and
+high weight to words that are informative for the target. For \textit{lad}, the top FREQ features
+are \textit{the}, \textit{with}, \textit{a}, but the top PMI features are \textit{toneless},
+\textit{precocious} and \textit{forged}. The PMI similarities are small numbers because the
+vectors are sparse, but their order matches the human order much better, which is what the
+Spearman correlation measures.
+
+\subsection*{Window size}
+
+For PMI, a small window works best: the correlation drops from 0.590 (window 2) to 0.294
+(window 5) and 0.276 (window 10). A small window mostly captures words that appear in the same
+grammatical positions, so words that can replace each other (like \textit{car} and
+\textit{automobile}) get similar vectors. A large window brings in many words from the whole
+topic of the passage, so the vectors become more about topic relatedness, and they get noisier.
+The same trend shows up for FREQ (0.144 at window 2 vs.\ 0.114 at window 5), though FREQ is weak
+at every window size.
+
+\subsection*{Model}
+
+CBOW did worst in my runs (0.093). The Brown corpus has only about a million words, which is
+small for word2vec, and many of the test words are rare (for example, \textit{lad},
+\textit{rooster} and \textit{magician} each appear only a few times). Their vectors barely move
+from their random starting point during training. As the example table shows, CBOW gives high
+similarity to almost every pair, even \textit{noon, string} (0.82), so it cannot separate
+similar and unrelated pairs. I expect CBOW to do much better with a much larger corpus or with
+pre-trained vectors, but on this small corpus a simple count model with PPMI and a small window
+is the best of the models I tried.
+
+\section*{Notes}
+
+\begin{itemize}
+  \item \textbf{Ties in the top-10 features:} my top-10 lists have exactly the same weights as the
+        example files, but words with the same weight sometimes appear in a different order. I
+        tried several ways of ordering the ties, and none matched the examples on every line, so
+        I think the order of tied features in the examples is arbitrary.
+  \item \textbf{Efficiency:} I only store full vectors for the words in
+        \file{mc\_similarity.txt}. Since the window is symmetric, $count(w, c) = count(c, w)$, so
+        the column sums needed for PMI are equal to the row sums, and the row sum of a word is
+        just the number of context positions around all its occurrences. This keeps memory low
+        even with window 10.
+  \item \textbf{CBOW randomness:} word2vec training starts from random vectors. I fixed the seed,
+        used one worker thread and set \texttt{PYTHONHASHSEED}, but the numbers can still change
+        a little on a different machine, so a rerun may not give exactly the same CBOW output.
+  \item \file{hw7\_dist\_similarity.cmd} runs window 2 with FREQ, and
+        \file{hw7\_cbow\_similarity.cmd} runs window 2 with CBOW. I ran the two PMI settings with
+        \file{hw7\_dist\_others.cmd}, which is included in \file{hw.tar.gz}.
+\end{itemize}
+
+\end{document}

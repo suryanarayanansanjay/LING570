@@ -1,0 +1,7 @@
+state_num=47
+sym_num=7904
+init_line_num=1
+trans_line_num=886
+emission_line_num=8737
+warning: the trans_prob_sum for state EOS is 0
+warning: the emiss_prob_sum for state BOS is 0

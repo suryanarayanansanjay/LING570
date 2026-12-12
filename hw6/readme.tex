@@ -1,0 +1,171 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{LING 570 Hw6}
+\author{Sanjay Suryanarayanan \\ \texttt{sanjay73@uw.edu}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Q1: Named entity recognition}
+
+\file{ner.sh} calls \file{ner.py} with the class Python environment. The program reads the
+data with the nltk \texttt{conll2002} reader, removes the \texttt{-DOCSTART-} lines, builds a
+feature dictionary for every word, trains the CRF with the settings from the spec, and writes
+\file{ner\_results.txt}. \file{ner.cmd} runs it on \file{ned.train} and \file{ned.testa}
+(202,644 training tokens and 37,687 test tokens).
+
+\subsection*{Results}
+
+\begin{center}
+\begin{tabular}{lc@{\hspace{2.5em}}lc}
+\toprule
+Label & F1 & Label & F1 \\
+\midrule
+O      & 0.996 & & \\
+B-PER  & 0.860 & I-PER  & 0.930 \\
+B-ORG  & 0.787 & I-ORG  & 0.796 \\
+B-LOC  & 0.829 & I-LOC  & 0.634 \\
+B-MISC & 0.788 & I-MISC & 0.555 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+ & All 9 labels & 8 entity labels (no O) \\
+\midrule
+Micro-averaged F1 & 0.978 & 0.808 \\
+Macro-averaged F1 & 0.797 & 0.772 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Discussion}
+
+\begin{itemize}
+  \item \texttt{O} is almost perfect (0.996), but this is not very informative, because about
+        90\% of the tokens are \texttt{O}.
+  \item Persons are the easiest entities (B-PER 0.86, I-PER 0.93). Person names are usually
+        capitalized, and the gazetteer has many person names.
+  \item MISC is the hardest type, especially I-MISC (0.55). MISC is a mix of many things
+        (events, nationalities, titles, and so on), so there is no single pattern for the
+        features to learn, and the gazetteer has no MISC entries.
+  \item The I- tags of LOC and MISC are much worse than their B- tags. Most locations and MISC
+        entities are only one word, so there are few I- examples to learn from.
+\end{itemize}
+
+\subsection*{Micro vs.\ macro F1}
+
+Micro-averaged F1 pools all the tokens together, so it is dominated by the frequent labels.
+With \texttt{O} included it is 0.978, which is almost the same as the token accuracy. This number
+looks very good, but it hides the fact that the system is weak on I-MISC and I-LOC. Even without
+\texttt{O}, micro F1 is mostly driven by the common labels like B-PER and B-ORG.
+
+Macro-averaged F1 gives each label the same weight, so the rare labels (I-LOC, I-MISC) count as
+much as the frequent ones. It is lower (0.797) and shows the weak classes more clearly.
+
+For NER, I think macro F1 (or micro F1 over the entity labels only) is more useful, because the
+point of the task is to find the entities, and \texttt{O} is easy. The downside of macro F1 is
+that it can be noisy: a rare label with only a few test examples can move the average a lot.
+Micro F1 is more stable and shows how well the system does on the entities that actually occur
+most often. So the best choice depends on whether every entity type matters equally or the
+overall number of correct tags matters most.
+
+\subsection*{Feature choices}
+
+The spec left a few details open, so I made these choices:
+\begin{itemize}
+  \item \textbf{Shape:} \texttt{punc} if every character is punctuation; \texttt{cap\_punc} if
+        the first letter is capitalized and the word ends in punctuation (e.g.\ \texttt{Dr.});
+        \texttt{upper} if all letters are uppercase; \texttt{cap} if the first letter is
+        capitalized; otherwise \texttt{lower}. So numbers like \texttt{1990} get
+        \texttt{lower}, since the spec only allows these five values (the \texttt{digit}
+        feature covers numbers).
+  \item \textbf{Suffix and stem:} like \texttt{suffix2} and \texttt{stem2}, I set
+        \texttt{suffix3} and \texttt{stem3} to the empty string for words shorter than three
+        characters.
+  \item \textbf{Gazetteer:} I split every gazetteer entry into words and count, for each word,
+        how many entries of each NE type contain it. The feature is the most common type. A
+        content word is a word whose POS is not a function-word tag (\texttt{Art},
+        \texttt{Prep}, \texttt{Conj}, \texttt{Pron}, \texttt{Punc}, \texttt{Int}); other words
+        get \texttt{O}.
+  \item \textbf{BOS / EOS:} these are only added (set to \texttt{True}) for the first and last
+        word of a sentence.
+\end{itemize}
+
+\section*{Q3: Viterbi and dynamic programming}
+
+I use the notation from the class slides: the observations are $O_{1,n} = o_1 \dots o_n$, the
+states are $X_{1,n+1} = X_1 \dots X_{n+1}$, $a_{ij} = P(X_{t} = j \mid X_{t-1} = i)$, and the
+output is produced by the to-state, $b_j(o_{t-1}) = P(o_{t-1} \mid j)$.
+
+\subsection*{3a. The problem and the subproblems}
+
+The problem is decoding: given an HMM and an observation sequence $O_{1,n}$, find the most
+probable state sequence,
+\[
+  X^*_{1,n+1} = \arg\max_{X_{1,n+1}} P(X_{1,n+1}, O_{1,n})
+\]
+
+The subproblems are the cells of the Viterbi trellis. For each time $t$ and each state $j$, the
+subproblem is to find the most probable path that is in state $j$ at time $t$ after the first
+$t-1$ observations:
+\[
+  v_t(j) = \max_{X_{1,t-1}} P(X_{1,t-1}, O_{1,t-1}, X_t = j)
+\]
+With $N$ states there are $N \times (n+1)$ subproblems, one per cell of the trellis.
+
+\subsection*{3b. How the subproblems overlap}
+
+Every path that is in state $j$ at time $t$ must come from some state $i$ at time $t-1$, so
+$v_t(j)$ needs the answers $v_{t-1}(i)$ for all states $i$. This is true for every state $j$ at
+time $t$, so each $v_{t-1}(i)$ is used by all $N$ cells in the next column. In the same way, all
+of those cells reuse the cells at $t-2$, and so on back to the start.
+
+If we solved each subproblem by recursion without saving the answers, the same partial paths
+would be computed over and over (there are $N^n$ possible state sequences), just like the
+recursive Fibonacci example in the slides. Viterbi stores each $v_t(j)$ in a table (memoization)
+and computes it only once, so the whole trellis takes $O(n N^2)$ time.
+
+\subsection*{3c. Putting the solutions together}
+
+The problem has optimal substructure: if the best path to state $j$ at time $t$ goes through
+state $i$ at time $t-1$, then the part of it that ends in $i$ must be the best path to $i$ at
+time $t-1$ (otherwise we could swap in the better one and get a better path to $j$). So each
+cell is built from the best answers in the previous column:
+
+\begin{itemize}
+  \item \textbf{Initialization:} $v_1(j) = \pi_j$, \quad $backtrace_1(j) = 0$
+  \item \textbf{Recursion} ($t = 2 \dots n+1$):
+        \[
+          v_t(j) = \max_i v_{t-1}(i)\, a_{ij}\, b_j(o_{t-1}), \qquad
+          backtrace_t(j) = \arg\max_i v_{t-1}(i)\, a_{ij}\, b_j(o_{t-1})
+        \]
+  \item \textbf{Termination:} $p^* = \max_i v_{n+1}(i)$, \quad
+        $X^*_{n+1} = \arg\max_i v_{n+1}(i)$
+\end{itemize}
+
+$p^*$ is the probability of the best full path. To get the path itself, we start from the best
+final state $X^*_{n+1}$ and follow the backtrace pointers from right to left:
+$X^*_{t-1} = backtrace_t(X^*_t)$, until we reach $t = 1$.
+
+\section*{Notes}
+
+\begin{itemize}
+  \item The CRF takes about a minute to train on patas, so \file{ner.cmd} runs it through condor.
+\end{itemize}
+
+\end{document}

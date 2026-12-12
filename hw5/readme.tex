@@ -1,0 +1,100 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{LING 570 Hw5}
+\author{Sanjay Suryanarayanan \\ \texttt{sanjay73@uw.edu}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Q1: Viterbi}
+
+\file{viterbi.sh} calls \file{viterbi.py}. It reads the HMM, then finds the best state sequence
+for each line of the test file with the Viterbi algorithm, using base-10 log probabilities:
+\[
+  \delta_0(s) = \lg \pi(s), \qquad
+  \delta_t(s') = \max_{s} \big[\delta_{t-1}(s) + \lg P(s' \mid s)\big] + \lg P(o_t \mid s')
+\]
+It keeps a back pointer for each state at each step, and at the end it follows the back pointers
+from the best final state. The output has $n + 1$ states for $n$ observations, because the first
+state is the initial state.
+
+Some details:
+\begin{itemize}
+  \item The HMM is used as it is. A missing transition or emission line means probability 0.
+        Anything after \texttt{\#\#} on a line is ignored.
+  \item A line with a probability outside $[0, 1]$ is skipped, and a warning is printed to
+        stderr.
+  \item A word that does not appear in the HMM is treated as \texttt{<unk>}, which can only be
+        emitted by states that have a \texttt{<unk>} emission line.
+  \item The HMMs have 2209 states, so I store the probabilities sparsely in dictionaries (like in
+        Hw4). For each word, I only look at the states that can emit it, and for each of those I
+        only look at its incoming transitions. This makes decoding fast: each HMM takes about a
+        second for the whole test file.
+\end{itemize}
+
+My output for \file{hmm1} is the same as the example file \file{sys}: the same state sequences,
+and the log probabilities agree to about $10^{-13}$. I also tested it on a small HMM I wrote by
+hand, to check \texttt{<unk>} and the warnings.
+
+\section*{Q2: POS tagging}
+
+\file{conv\_format.sh} calls \file{conv\_format.py}. For each line, it drops the first state and
+the log probability, and gives word $w_i$ the second tag of state $s_i$.
+
+\begin{center}
+\begin{tabular}{lccc l}
+\toprule
+HMM & $\lambda_3$ & $\lambda_2$ & $\lambda_1$ & Tagging accuracy \\
+\midrule
+hmm1 & 0   & 0   & 1   & 81.95\% \\
+hmm2 & 0   & 0.5 & 0.5 & 87.14\% \\
+hmm3 & 0   & 0.8 & 0.2 & \textbf{88.32\%} \\
+hmm4 & 0.8 & 0.1 & 0.1 & 87.95\% \\
+hmm5 & 0.5 & 0.3 & 0.2 & 88.16\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The $\lambda$ columns are not given in the spec. I worked them out from the comments in the HMM
+files, which list $p_3$, $p_2$ and $p_1$ for each transition: each transition probability is
+$\lambda_3 p_3 + \lambda_2 p_2 + \lambda_1 p_1$. The emission probabilities are the same in all
+five HMMs, so only the transitions are different.
+
+\subsection*{Discussion}
+
+\begin{itemize}
+  \item \textbf{hmm1} only uses unigram tag probabilities for the transitions, so it does not use
+        the previous tags at all. It is the worst, at 81.95\%.
+  \item Adding the bigram (\textbf{hmm2}) gives a big jump to 87.14\%, and putting more weight on
+        the bigram (\textbf{hmm3}) gives the best accuracy, 88.32\%.
+  \item The two models that use trigrams (\textbf{hmm4} and \textbf{hmm5}) are a little worse
+        than hmm3. The training data is small, so many tag trigrams are rare or unseen and their
+        estimates are not reliable. hmm5, which gives the trigram less weight than hmm4, does a
+        little better than hmm4.
+  \item The differences between hmm2--hmm5 are small (less than 1.2 points), but all of them are
+        much better than hmm1, so the context from the previous tag is the most important part.
+\end{itemize}
+
+\section*{Notes}
+
+\begin{itemize}
+  \item \file{viterbi.cmd} and \file{conv\_format.cmd} run hmm1. I ran hmm2--hmm5 with
+        \file{viterbi\_others.cmd} and \file{conv\_format\_others.cmd}, which are included in
+        \file{hw.tar.gz}.
+  \item \file{conv\_format.py} finds the \texttt{=>} that is followed by exactly $n + 1$ states
+        and the log probability, so it still works if a word in the sentence is \texttt{=>}.
+\end{itemize}
+
+\end{document}

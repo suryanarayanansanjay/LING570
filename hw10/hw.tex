@@ -1,0 +1,332 @@
+\documentclass[11pt]{article}
+
+\setlength\topmargin{-0.6cm}   
+\setlength\textheight{23.4cm}
+\setlength\textwidth{17.0cm}
+\setlength\oddsidemargin{0cm} 
+
+\usepackage{hyperref}
+\urlstyle{same}
+
+\usepackage{amsmath}
+
+
+\begin{document}
+\newcommand{\ans}[1]{\par\smallskip\textbf{Answer:} #1\par\medskip}
+
+\begin{center}
+\LARGE
+LING570 Hw10 \\
+\large Sanjay Suryanarayanan (sanjay73@uw.edu)\\
+\vspace{0.3in}
+\end{center}
+
+\section*{Goals:}
+Through this assignment, you will:
+\begin{itemize}
+\item Investigate the structure and issues associated with RNN models.
+\item Review the properties and uses of multi-layer RNNs.
+\item Understand the role of RNNs applications such as speech recognition.
+  \end{itemize}
+
+\section*{Background:}
+A few notes about this assignment:
+\begin{itemize}
+
+ \item For Q1-Q3, read J\&M-ed3 Chapter 14.
+   \begin{itemize}
+   \item When calculating the number of model parameters, you can ignore
+     the bias terms; for instance, when calculating the weighted sum,
+     we will use $Wx$, instead of $Wx + b$.
+   \end{itemize}
+
+ \item The J\&M-ed3 is at 
+   \url{https://web.stanford.edu/~jurafsky/slp3/}. 
+   
+
+ \item Your answers to all the questions should be concise. No need to write
+   long paragraphs etc.
+
+   
+\end{itemize}
+
+
+
+
+%%%%%%%%%%%%%%%%
+\vspace{0.3in}
+\hspace{-0.5in} {\bf Q1 (15 free points):} Read
+J\&M-ed3 Chapter 14. No need to turn in anything for Q1. 
+
+
+
+%%%%%%%%%%%%%%%%
+\vspace{0.3in}
+\hspace{-0.5in} {\bf Q2 (30 points):} Answer the following questions
+based on J\&M-ed3 Section 14.1-14.3:
+\begin{description}
+
+\item [2a (15 points):] Fig 14.5 in Section 14.2 shows two neural LM models,
+  where the next word is predicted based on the previous words:
+  Fig 14.5(a) uses a feedforward network and Fig 14.5(b) uses an RNN.
+  Let's assume the following:
+  \begin{itemize}
+     \item Each word in a sentence is represented as a word embedding
+       of size $d$ and the embeddings for all the words in the vocabulary
+       are stored in a matrix $E$.
+
+     \item The number of nodes in the hidden layer is $h$.
+     \item The vocabulary size (i.e., the number of word entries) is $N$.
+  \end{itemize}
+
+
+  Answer the following questions:
+  \begin{itemize}
+  \item How many nodes are there in the output layers in each model?
+  \ans{$N$ nodes in both models: the output is a softmax over the vocabulary, with one node for
+  each word.}
+    
+  \item How many model parameters are there in each model, including the ones in Matrix E?
+    Here, you can ignore the bias terms. Hint: each model stores the
+    parameters in a few matrices. What are the matrices and what are
+    the dimensions of each matrix?
+  \ans{\textbf{(a) Feedforward LM.} The figure uses a context of three words
+  ($e_{t-2}, e_{t-1}, e_t$), whose embeddings are concatenated into one vector of size $3d$.
+  \begin{itemize}
+    \item $E$: $d \times N$ (the embedding matrix)
+    \item $W$: $h \times 3d$ (from the concatenated embeddings to the hidden layer)
+    \item $U$: $N \times h$ (from the hidden layer to the output layer)
+  \end{itemize}
+  Total: $dN + 3dh + hN$. (In general, with a window of $k$ words, $W$ is $h \times kd$, so the
+  total is $dN + kdh + hN$.)
+
+  \textbf{(b) RNN LM} ($e_t = Ex_t$, $h_t = g(Uh_{t-1} + We_t)$, $\hat{y}_t = \mathrm{softmax}(Vh_t)$):
+  \begin{itemize}
+    \item $E$: $d \times N$
+    \item $W$: $h \times d$ (from the current word's embedding to the hidden layer)
+    \item $U$: $h \times h$ (from the previous hidden state to the current hidden state)
+    \item $V$: $N \times h$ (from the hidden layer to the output layer)
+  \end{itemize}
+  Total: $dN + dh + h^2 + hN$.}
+  
+
+  \item What are the advantages and disadvantages of each model,
+    when compared  to the other model?
+  \ans{\textbf{Feedforward LM.} Advantages: each prediction only depends on a fixed window, so
+  all positions can be computed in parallel during training, and there is no backpropagation
+  through time, so it is simpler and easier to train. Disadvantages: the context is limited to
+  the fixed window (here 3 words), so it cannot use anything earlier, and the size of $W$ grows
+  with the window size.
+
+  \textbf{RNN LM.} Advantages: the hidden state $h_{t-1}$ can in principle carry information
+  about all the preceding words back to the start of the sentence, so there is no fixed context
+  limit, it handles inputs of any length, and the number of parameters does not depend on the
+  context length. Disadvantages: it has to process the words one at a time, so it is slower and
+  harder to parallelize; it is harder to train because the error has to be backpropagated
+  through many time steps (vanishing gradients); and in practice the hidden state mostly
+  remembers recent words, so distant context is still hard to use.}
+
+  \end{itemize}
+  
+  
+\item [2b (5 points):] What is \textbf{teacher forcing}? Why do you think it might  be a good idea to use it when training a RNN LM?
+  \ans{Teacher forcing means that during training, at each time step we give the model the
+  \emph{correct} previous word from the training text as input, instead of the word the model
+  itself predicted at the previous step. The model uses the correct $w_t$ (with $h_{t-1}$) to
+  predict $w_{t+1}$, and then we move on using the correct $w_{t+1}$, whatever the model predicted.
+
+  It is a good idea because early in training the model's own predictions are mostly wrong. If we
+  fed them back in, the errors would add up, the model would be learning from a context that
+  looks nothing like real text, and training would be slow and unstable. With the correct history
+  the model always learns from the right context, and since all the inputs are known in advance,
+  the loss at every position can be computed in one pass.}
+
+
+\item [2c (5 points:)] What is \textbf{weight tying}? What's the benefit of
+  using weight tying?
+  \ans{In an RNN LM, the input embedding matrix $E$ ($d \times N$) and the output matrix $V$
+  ($N \times h$) both hold one vector per vocabulary word; $V$ is basically a second set of
+  word embeddings. Weight tying means using the same matrix for both: we drop $V$ and use $E$ at
+  the input and $E^{\top}$ at the output, so $\hat{y}_t = \mathrm{softmax}(E^{\top} h_t)$. (This
+  needs the hidden size to equal the embedding size, $h = d$.)
+
+  Benefits: it removes a whole $N \times d$ matrix, which is one of the largest parts of the
+  model, so the number of parameters drops a lot; and it also improves perplexity, since the
+  same word vectors get trained by both the input and the output.}
+
+
+\item [2d (5 points:)] What is \textbf{end-to-end training}? What could be
+  challenging when using end-to-end training to train a RNN model?
+  \ans{End-to-end training means using the loss from the final (downstream) task, e.g.\ the
+  classification loss computed from the RNN's last hidden state, to adjust all the weights all
+  the way through the network, including the RNN weights (and possibly the embeddings), instead
+  of training the parts separately.
+
+  The challenge is that the error must be backpropagated through every time step of the input.
+  For long sequences the gradient goes through many repeated multiplications and tends to
+  vanish (or explode), so it is hard for the error to reach the early parts of the input. Long
+  sequences also make training slow and need a lot of memory, since the whole unrolled network
+  has to be kept for the backward pass.}
+
+
+\end{description}  
+
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q3 (40 points):} Answer the following questions
+based on J\&M-ed3 Section 14.4-14.5:
+
+\begin{description}
+
+\item [3a (20 points):] Figure 14.10 in Section 14.4 shows a stacked RNN
+  with three RNN layers.
+  Let's assume the following:
+  \begin{itemize}
+  \item Each $x_i$ is a word, which will be mapped to a word embedding
+    via a matrix $E$ like in Figure 14.5. The size of word embeddings is $d$
+    and the vocabulary size is $N$.
+    
+  \item Each $y_i$ is a POS tag, and the size of the POS tagset is
+        $T$.
+    
+  \item The three RNN layers each have $h$ nodes in their hidden layer. \\ \\
+
+  \end{itemize} 
+
+  Write down the equations for calculating $y_i$. Hint: you can look
+  at Eq (14.4)-(14.6), which are used to calculate the output for the RNN in
+  Fig 14.5(b). You will need more equations as Fig 14.10 has three
+  layers of RNNs.
+  \ans{Each layer is an RNN whose input is the output of the layer below; only the top layer
+  feeds the output. Using $h^{[k]}_i$ for the hidden state of layer $k$ at time $i$:
+  \begin{align*}
+    e_i &= E x_i \\
+    h^{[1]}_i &= g\big(U^{[1]} h^{[1]}_{i-1} + W^{[1]} e_i\big) \\
+    h^{[2]}_i &= g\big(U^{[2]} h^{[2]}_{i-1} + W^{[2]} h^{[1]}_i\big) \\
+    h^{[3]}_i &= g\big(U^{[3]} h^{[3]}_{i-1} + W^{[3]} h^{[2]}_i\big) \\
+    y_i &= \mathrm{softmax}\big(V h^{[3]}_i\big)
+  \end{align*}}
+
+
+  How many model parameters are there, including the word embedding matrix
+  $E$?
+  \ans{
+  \begin{itemize}
+    \item $E$: $d \times N$
+    \item $W^{[1]}$: $h \times d$; \quad $W^{[2]}, W^{[3]}$: $h \times h$ each
+    \item $U^{[1]}, U^{[2]}, U^{[3]}$: $h \times h$ each
+    \item $V$: $T \times h$ (the output is a distribution over the $T$ POS tags)
+  \end{itemize}
+  Total: $dN + dh + 2h^2 + 3h^2 + Th = dN + dh + 5h^2 + Th$.}
+
+
+\item [3b (10 points):] What are the advantages of stacked RNNs and bidirectional
+  RNNs over a simple RNN with one hidden layer?
+  \ans{\textbf{Stacked RNNs:} the output of one RNN layer is the input to the next, so the
+  network can build representations at different levels of abstraction. The lower layers learn
+  simpler features that the higher layers combine into more useful ones, which would be hard
+  to learn in a single layer. Stacked RNNs generally outperform single-layer RNNs (at a higher
+  training cost).
+
+  \textbf{Bidirectional RNNs:} a simple RNN only uses the left (preceding) context at time $t$.
+  A bidirectional RNN runs one RNN left-to-right and another right-to-left and concatenates their
+  states, $h_t = [h^f_t; h^b_t]$, so each position sees both its left and its right context. This
+  helps when the whole input is available, such as POS tagging, where the next words often help
+  decide the current tag. For sequence classification, it also avoids relying on a final state
+  that mostly reflects the end of the sentence.}
+
+
+\item [3c (10 points):] Why is it hard for RNNs to use information that is
+    far away from the current time step?
+    How do LSTMs address this issue?
+  \ans{\textbf{Why it is hard:} (1) the same hidden layer has to do two jobs at once: provide
+  information for the current decision, and carry forward information needed for future
+  decisions. In practice the hidden state mostly reflects the recent words. (2) During training,
+  the error has to be backpropagated through time, and the hidden layers go through repeated
+  multiplications, one per time step, so the gradients are often driven to zero (vanishing
+  gradients) before they reach distant time steps.
+
+  \textbf{How LSTMs help:} an LSTM adds an explicit \emph{context} (memory) layer $c_t$ besides the
+  hidden state, and uses \emph{gates} to control it. Each gate is a feedforward layer followed by
+  a sigmoid and an element-wise multiplication, so it acts like a soft 0/1 mask. The
+  \textbf{forget gate} removes information from the context that is no longer needed, the
+  \textbf{add (input) gate} chooses new information to write to the context, and the
+  \textbf{output gate} chooses what part of the context is used for the current hidden state. The
+  network learns when to keep or erase information, so information (and the gradient) can be
+  carried across many time steps without fading away.}
+
+    
+\end{description}  
+
+
+
+ 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{0.5in}
+\hspace{-0.5in} {\bf Q4 (15 points):} Review the class slides and J\&M=ed3, Section 16.5 and
+answer the following questions. 
+
+\begin{description}
+\item [4a (5 points):] What are two challenging properties of the speech recognition task that the CTC (Connectionist Temporal Classification) approach tries to address?
+  \ans{(1) The input is a very long sequence of acoustic frames (e.g.\ one every 10 ms), but it maps
+  to a much shorter sequence of letters or words. (2) The alignment is unknown: it is hard to
+  know exactly which part of the input $X$ corresponds to which part of the output $Y$ (and some
+  frames are silence that should not produce any letter).}
+
+
+\item [4b (5 points):] What mechanisms does the CTC approach use to resolve these issues?
+  \ans{
+  \begin{itemize}
+    \item \textbf{One output per frame} (for the alignment problem): CTC outputs one character
+      for every input frame, so the output (an \emph{alignment}) has the same length as the input,
+      and each piece of audio is linked to a specific output character.
+    \item \textbf{A collapsing function $B$} (for the length problem): it merges consecutive
+      repeated characters and then removes blanks, which turns the long alignment into the short
+      transcript.
+    \item \textbf{A special blank symbol} ($\epsilon$): it is used for frames that should not produce
+      a letter (like silence), and placed between real repeated letters so they are not merged
+      (so ``dinner'' is not collapsed to ``diner'').
+    \item \textbf{Summing over all alignments:} since we don't know the true alignment, the
+      probability of a transcript is the sum over all alignments that collapse to it,
+      $P_{CTC}(Y|X) = \sum_{A \in B^{-1}(Y)} \prod_t p(a_t|h_t)$. This sum is computed
+      efficiently with dynamic programming (a forward-backward algorithm), and the model is
+      trained with the loss $-\log P_{CTC}(Y|X)$.
+  \end{itemize}}
+
+\item [4c (5 points):] What benefit does the RNN component provide in the RNN-T model, over a basic CTC algorithm?
+  \ans{Basic CTC makes a strong conditional independence assumption: the output at time $t$ is
+  independent of the outputs at the other time steps, so it cannot use the letters it has
+  already produced, and it is less accurate. The RNN component in RNN-T is a
+  \emph{predictor}, a language model that takes the previous output tokens (not counting blanks)
+  and produces a hidden state; this is combined with the CTC encoder's state to predict the next
+  character, so $p(a_t \mid h_t, y_{<u_t})$ depends on the output history. This removes the
+  independence assumption and improves accuracy, and it lets the model include language
+  modeling. The predictor only runs over the output tokens, which is a relatively short sequence
+  compared to the audio frames, so it avoids the usual RNN problems with long sequences (slow
+  processing, vanishing gradients and forgetting). The model also still works left to right, so
+  it can be used for streaming (recognizing speech while the user is still talking), which
+  attention-based encoder-decoder models cannot do easily.}
+
+  
+
+\end{description}  
+
+ 
+
+ 
+
+
+
+%%%%%%%%%%%%%%%%%%
+\vspace{0.5 in}
+\hspace{-0.5in}
+       {\bf Submission:} submit only one file named hw.pdf to Canvas.
+       No need to submit anything for Q1.
+
+    
+
+\end{document}
+

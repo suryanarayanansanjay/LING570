@@ -1,0 +1,108 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{LING 570 Hw3}
+\author{Sanjay Suryanarayanan \\ \texttt{sanjay73@uw.edu}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Q1--Q3}
+
+Each \file{.sh} file calls a Python program with the same name
+(\file{ngram\_count.py}, \file{build\_lm.py}, \file{ppl.py}).
+
+\begin{itemize}
+  \item \textbf{ngram\_count.sh} adds \texttt{<s>} and \texttt{</s>} to each sentence, splits on
+        whitespace only, and counts unigrams, bigrams and trigrams. Each group is sorted by count
+        (highest first), and ties are sorted alphabetically.
+  \item \textbf{build\_lm.sh} computes the MLE probabilities from the counts:
+        \[
+          P_1(w) = \frac{c(w)}{N}, \qquad
+          P_2(w_2 \mid w_1) = \frac{c(w_1 w_2)}{c(w_1)}, \qquad
+          P_3(w_3 \mid w_1 w_2) = \frac{c(w_1 w_2 w_3)}{c(w_1 w_2)}
+        \]
+        where $N$ is the total number of unigram tokens (including \texttt{<s>} and
+        \texttt{</s>}). The log probabilities are base 10.
+  \item \textbf{ppl.sh} uses interpolation:
+        \[
+          P(w_i \mid w_{i-2} w_{i-1}) = \lambda_3 P_3(w_i \mid w_{i-2} w_{i-1})
+            + \lambda_2 P_2(w_i \mid w_{i-1}) + \lambda_1 P_1(w_i)
+        \]
+        An n-gram that is not in the LM counts as probability 0. A word that is not in the
+        unigram model is an OOV: it is counted and skipped. For the first word of a sentence the
+        only history is \texttt{<s>}, so there is no trigram term.
+\end{itemize}
+
+I tested all three programs on the example files. My count file and LM file are the same as
+\file{examples/ngram\_count\_ex} and \file{examples/lm\_ex}, and my perplexity output (with
+$\lambda = 0.2, 0.4, 0.4$) is the same as \file{examples/ppl\_ex}, except for the last few digits
+of \texttt{ave\_lgprob}.
+
+\section*{Q4}
+
+I trained the LM on \file{wsj\_sec0\_19.word} and tested on \file{wsj\_sec22.word}. The test data
+has 1700 sentences and 40117 words, and 1167 of the words (about 2.9\%) are OOVs.
+
+\begin{center}
+\begin{tabular}{cccll}
+\toprule
+$\lambda_1$ & $\lambda_2$ & $\lambda_3$ & Filename & Perplexity \\
+\midrule
+0.05 & 0.15 & 0.8 & \file{ppl\_0.05\_0.15\_0.8} & 399.75 \\
+0.1  & 0.1  & 0.8 & \file{ppl\_0.1\_0.1\_0.8}   & 378.62 \\
+0.2  & 0.3  & 0.5 & \file{ppl\_0.2\_0.3\_0.5}   & 237.26 \\
+0.2  & 0.5  & 0.3 & \file{ppl\_0.2\_0.5\_0.3}   & 213.70 \\
+0.2  & 0.7  & 0.1 & \file{ppl\_0.2\_0.7\_0.1}   & \textbf{212.34} \\
+0.2  & 0.8  & 0   & \file{ppl\_0.2\_0.8\_0}     & 236.52 \\
+1.0  & 0    & 0   & \file{ppl\_1.0\_0\_0}       & 998.67 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Discussion}
+
+\begin{itemize}
+  \item The unigram-only model (1.0, 0, 0) is by far the worst, with a perplexity of about 999.
+        It ignores the context completely, so adding the bigram and trigram terms helps a lot.
+  \item Putting a lot of weight on the trigram model ($\lambda_3 = 0.8$) also gives a high
+        perplexity (around 380--400). The training data is not big enough for trigrams, so many
+        trigrams in the test data never appear in training and get $P_3 = 0$. With
+        $\lambda_3 = 0.8$, most of the probability mass is wasted on those zeros.
+  \item The best setting is (0.2, 0.7, 0.1), with a perplexity of 212.34, and (0.2, 0.5, 0.3)
+        is almost as good. Both give most of the weight to the bigram model, which is seen often
+        enough to be reliable but still uses the context.
+  \item Removing the trigram completely (0.2, 0.8, 0) makes the perplexity go up from 212 to 237,
+        so the trigram model does help when it has a small weight.
+  \item Comparing the two settings with $\lambda_3 = 0.8$, raising $\lambda_1$ from 0.05 to 0.1
+        lowers the perplexity from 400 to 379. The unigram is the backup when the bigram and
+        trigram are unseen, so it is important not to make its weight too small.
+\end{itemize}
+
+Overall, the results show that interpolation works best when the weights match how reliable
+each model is on this amount of data: here that means mostly bigram, some unigram, and a little
+trigram.
+
+\section*{Notes}
+
+\begin{itemize}
+  \item The spec does not say how to handle the first word of a sentence, where the history is
+        only \texttt{<s>}. I used $\lambda_2 P_2 + \lambda_1 P_1$ with no trigram term, which
+        matches \file{examples/ppl\_ex}.
+  \item \file{ngram\_count.cmd}, \file{build\_lm.cmd} and \file{ppl.cmd} run the three steps.
+        I ran the other six perplexity settings with \file{ppl\_others.cmd}, which is included
+        in \file{hw.tar.gz}.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,95 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{LING 570 Hw4}
+\author{Sanjay Suryanarayanan \\ \texttt{sanjay73@uw.edu}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Q1}
+
+\file{create\_2gram\_hmm.sh} calls \file{create\_2gram\_hmm.py}. Each sentence starts in the state
+\texttt{BOS} and ends with \texttt{</s>/EOS}. Each token is split on its last ``/'', so the word
+is everything before it and the tag is everything after it. A ``/'' inside a word gets a
+``\textbackslash'' in front of it, unless it already has one (the WSJ data already writes words
+like \texttt{1\textbackslash/2} this way).
+
+The probabilities are MLE with no smoothing:
+\[
+  \pi(\texttt{BOS}) = 1, \qquad
+  P(t_j \mid t_i) = \frac{c(t_i, t_j)}{c(t_i)}, \qquad
+  P(w \mid t) = \frac{c(t, w)}{c(t)}
+\]
+The lines in each section are sorted by the first field and then by the second field.
+
+I checked my program on \file{wsj\_small.word\_pos}. My HMM has the same header and the same
+lines as \file{wsj\_small\_hmm}, and all the probabilities match. \file{2g\_hmm} was created on
+patas with \file{create\_2gram\_hmm.cmd}; it has 47 states and 7904 symbols.
+
+\section*{Q2}
+
+\file{check\_hmm.sh} calls \file{check\_hmm.py}. It reads the HMM, compares the header with the
+real numbers of states, symbols and lines, and checks that the initial probabilities and the
+transition and emission probabilities of each state sum to 1. It also warns about lines that
+have the wrong format or a probability outside $[0, 1]$. My warning files for \file{hmm\_ex1} and
+\file{hmm\_ex2} are the same as the example warning files.
+
+\subsection*{Data structure}
+
+The HMM is stored in an \texttt{HMM} class:
+
+\begin{itemize}
+  \item Each state and each output symbol gets an integer id, in the order they first appear in
+        the file. \texttt{state2id} and \texttt{sym2id} are dictionaries from names to ids, and
+        \texttt{id2state} and \texttt{id2sym} are lists that go back from ids to names.
+  \item The probabilities are stored sparsely in nested dictionaries, because most transitions
+        and emissions are 0 (for example, the trigram HMM has 1156 states, so a full transition
+        matrix would have over a million cells, but the file only has 39304 transition lines):
+        \begin{itemize}
+          \item \texttt{init[s]} $= \pi(s)$
+          \item \texttt{trans[s1][s2]} $= P(s_2 \mid s_1)$
+          \item \texttt{emiss[s][w]} $= P(w \mid s)$
+        \end{itemize}
+  \item I also store the emissions the other way around, \texttt{emiss\_by\_sym[w][s]}
+        $= P(w \mid s)$. For the Viterbi decoder in the next assignment, this makes it quick to
+        find only the states that can emit the current word.
+\end{itemize}
+
+Looking up a probability is a dictionary lookup, so it takes constant time, and a missing
+entry means the probability is 0.
+
+\subsection*{Results}
+
+\begin{itemize}
+  \item \file{2g\_hmm.warning}: the header matches the distributions. The only warnings are the
+        expected ones: \texttt{EOS} has no outgoing transitions (sum 0), and \texttt{BOS} does
+        not emit anything (sum 0).
+  \item \file{3g\_hmm\_0.1\_0.7\_0.2.warning}: the header says there are 9520 emission lines,
+        but the file really has 9486, so there is a warning for that. The other warnings are for
+        the states whose second tag is \texttt{BOS} (like \texttt{BOS\_BOS} and
+        \texttt{DT\_BOS}); they never emit anything, so their emission sums are 0, which is
+        expected.
+\end{itemize}
+
+\section*{Notes}
+
+\begin{itemize}
+  \item The spec does not give the exact warning format, so I followed
+        \file{hmm\_ex1.warning} and \file{hmm\_ex2.warning}, including listing the states in the
+        order they first appear in the HMM file.
+  \item Probability sums are compared to 1 with a small tolerance ($10^{-5}$), so tiny rounding
+        errors in the probabilities do not create warnings.
+\end{itemize}
+
+\end{document}
